@@ -1,0 +1,383 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>nuam — Mantenedor de Calificaciones Tributarias</title>
+  <link rel="stylesheet" href="/static/css/styles.css" />
+</head>
+<body>
+  <!-- Barra superior institucional -->
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <span class="brand-logo">nuam</span>
+        <span class="brand-divider"></span>
+        <span class="brand-sub">Mercado Regional · Calificaciones Tributarias SII</span>
+      </div>
+      <div class="topbar-controls">
+        <div class="session-box">
+          <label for="userSwitcher">Sesión activa (RBAC):</label>
+          <select id="userSwitcher" class="select-compact"></select>
+        </div>
+        <button id="btnAuditoria" class="btn btn-ghost-light" type="button">
+          Bitácora de Auditoría
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- Contenedor principal fiel al Mockup Página 12 -->
+    <section class="card maint-card">
+      <div class="maint-header">
+        <h1>Mantenedor de calificaciones tributarias</h1>
+        <span id="activeScopeBadge" class="scope-badge"></span>
+      </div>
+
+      <!-- Barra de Filtros (Mockup Pág. 12) -->
+      <div class="filters-bar">
+        <div class="filter-group">
+          <label for="filterMercado">Tipo de mercado</label>
+          <select id="filterMercado">
+            <option value="">Todos</option>
+            <option value="ACN">Acciones (ACN)</option>
+            <option value="CFI">CFI</option>
+            <option value="FM">Fondos mutuos (FM)</option>
+          </select>
+        </div>
+
+        <div class="filter-group">
+          <label for="filterOrigen">Origen de la información</label>
+          <select id="filterOrigen">
+            <option value="">Todos (Prioridad Corredor)</option>
+            <option value="CORREDOR">Corredor (Local)</option>
+            <option value="SISTEMA">Sistema / Bolsa</option>
+          </select>
+        </div>
+
+        <div class="filter-group">
+          <label for="filterEjercicio">Período comercial</label>
+          <select id="filterEjercicio">
+            <option value="">Todos</option>
+            <option value="2026" selected>2026</option>
+            <option value="2025">2025</option>
+            <option value="2024">2024</option>
+            <option value="2023">2023</option>
+          </select>
+        </div>
+
+        <div class="filter-actions">
+          <button id="btnBuscar" class="btn btn-primary" type="button">Buscar</button>
+          <button id="btnLimpiar" class="btn btn-outline" type="button">Limpiar</button>
+        </div>
+      </div>
+
+      <!-- Alerta global -->
+      <div id="globalAlert" class="alert hidden"></div>
+
+      <!-- Grilla Principal (Mockup Pág. 12 + RF-02) -->
+      <div class="table-wrapper">
+        <table class="data-grid" id="mainGrid">
+          <thead>
+            <tr>
+              <th class="col-sel">Sel.</th>
+              <th>Ejercicio</th>
+              <th>Mercado</th>
+              <th>Instrumento</th>
+              <th>Fecha pago</th>
+              <th>Descripción</th>
+              <th>Secuencia</th>
+              <th>ISFUT</th>
+              <th>Origen</th>
+              <th>F. actualiz.</th>
+              <th>Factores 8–37</th>
+              <th>Suma 8–16</th>
+              <th>Fuente</th>
+              <th>Últ. modificación</th>
+            </tr>
+          </thead>
+          <tbody id="gridBody">
+            <tr>
+              <td colspan="14" class="empty-cell">Cargando calificaciones...</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <!-- Botones inferiores exactos del Mockup Página 12 -->
+      <div class="grid-footer">
+        <p class="footer-note">
+          La columna <strong>Fuente</strong> indica si el dato viene de archivo, ingreso manual o sistema.
+          Las modificaciones de un corredor se guardan de forma local sin alterar el registro oficial de Bolsa.
+        </p>
+        <div class="footer-buttons">
+          <button id="btnEliminar" class="btn btn-outline-danger" type="button" disabled>Eliminar</button>
+          <button id="btnCargaMasiva" class="btn btn-outline" type="button">Carga masiva</button>
+          <button id="btnIngresar" class="btn btn-primary" type="button">Ingresar</button>
+          <button id="btnModificar" class="btn btn-outline" type="button" disabled>Modificar</button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- MODAL: Ingresar / Modificar Calificación (Datos Básicos -> 29 Montos -> Factores) -->
+  <div id="modalCalificacion" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal modal-lg">
+      <div class="modal-header">
+        <h2 id="modalCalTitle">Ingreso de Calificación Tributaria</h2>
+        <button class="modal-close" type="button" data-close="modalCalificacion">&times;</button>
+      </div>
+
+      <!-- Pestañas del flujo -->
+      <div class="tabs-bar">
+        <button class="tab-btn active" data-tab="tabBasicos" type="button">1. Datos Básicos</button>
+        <button class="tab-btn" data-tab="tabMontos" type="button">2. Montos (29 campos SII)</button>
+        <button class="tab-btn" data-tab="tabFactores" type="button">3. Factores (8–37)</button>
+      </div>
+
+      <div class="modal-body">
+        <div id="modalCalAlert" class="alert hidden"></div>
+
+        <!-- TAB 1: Datos Básicos -->
+        <div id="tabBasicos" class="tab-panel active">
+          <div class="form-grid-3">
+            <div class="form-field">
+              <label for="fMercado">Mercado *</label>
+              <select id="fMercado">
+                <option value="ACN">Acciones (ACN)</option>
+                <option value="CFI">CFI</option>
+                <option value="FM">Fondos mutuos (FM)</option>
+              </select>
+            </div>
+            <div class="form-field">
+              <label for="fEjercicio">Año / Ejercicio *</label>
+              <input id="fEjercicio" type="number" min="2000" max="2100" value="2026" />
+            </div>
+            <div class="form-field">
+              <label for="fInstrumento">Instrumento *</label>
+              <input id="fInstrumento" type="text" placeholder="Ej: COPEC" maxlength="50" />
+            </div>
+
+            <div class="form-field">
+              <label for="fSecuencia">Secuencia evento (&gt; 10.000) *</label>
+              <input id="fSecuencia" type="number" min="10001" placeholder="Ej: 10500" />
+            </div>
+            <div class="form-field">
+              <label for="fDividendo">Dividendo</label>
+              <input id="fDividendo" type="number" min="0" value="0" />
+            </div>
+            <div class="form-field">
+              <label for="fFechaPago">Fecha pago *</label>
+              <input id="fFechaPago" type="date" />
+            </div>
+
+            <div class="form-field">
+              <label for="fValorHistorico">Valor histórico ($)</label>
+              <input id="fValorHistorico" type="number" step="0.01" min="0" value="0" />
+            </div>
+            <div class="form-field">
+              <label for="fFactorAct">Factor de actualización</label>
+              <input id="fFactorAct" type="number" step="0.00000001" min="0" value="0" />
+            </div>
+            <div class="form-field">
+              <label for="fTipoSociedad">Tipo sociedad</label>
+              <select id="fTipoSociedad">
+                <option value="A">Abierta (A)</option>
+                <option value="C">Cerrada (C)</option>
+              </select>
+            </div>
+
+            <div class="form-field span-2">
+              <label for="fDescripcion">Descripción del dividendo *</label>
+              <input id="fDescripcion" type="text" placeholder="Ej: Dividendo Definitivo 2026" />
+            </div>
+
+            <div class="form-field checkboxes-row">
+              <label class="checkbox-label">
+                <input id="fIsfut" type="checkbox" />
+                Acogido a ISFUT / ISIFT
+              </label>
+              <label class="checkbox-label">
+                <input id="fNoInscrito" type="checkbox" />
+                Instrumento No Inscrito
+              </label>
+            </div>
+          </div>
+
+          <div class="step-actions">
+            <button class="btn btn-outline" type="button" data-close="modalCalificacion">Cancelar</button>
+            <button id="btnBasicosOk" class="btn btn-primary" type="button">OK — Ir a Montos</button>
+          </div>
+        </div>
+
+        <!-- TAB 2: 29 Montos SII -->
+        <div id="tabMontos" class="tab-panel">
+          <div class="panel-toolbar">
+            <span class="helper-text">
+              Ingrese los montos reajustados ($) según Certificado N° 70 (DJ 1948) / Certificado N° 44 (DJ 1949).
+            </span>
+            <div class="toolbar-btns">
+              <button id="btnCargarEjemploSII" class="btn btn-sm btn-outline" type="button">
+                Cargar ejemplo Cert. 70 SII
+              </button>
+              <button id="btnLimpiarMontos" class="btn btn-sm btn-outline" type="button">
+                Limpiar montos
+              </button>
+            </div>
+          </div>
+
+          <div id="montosFieldsContainer" class="sii-fields-grid"></div>
+
+          <div class="step-actions">
+            <button class="btn btn-outline" type="button" data-close="modalCalificacion">Cancelar</button>
+            <button id="btnCalcularFactores" class="btn btn-teal" type="button">Calcular factores</button>
+            <button id="btnGrabarDesdeMontos" class="btn btn-primary" type="button">Grabar</button>
+          </div>
+        </div>
+
+        <!-- TAB 3: Factores (8–37) -->
+        <div id="tabFactores" class="tab-panel">
+          <div class="panel-toolbar">
+            <div id="sum816Banner" class="sum-banner sum-ok">
+              Suma factores 8–16: <strong id="sum816Value">0.00000000</strong> / 1.00000000
+            </div>
+            <div class="f19b-box" id="f19bContainer">
+              <label for="f19bInput">Factor 19B (edición):</label>
+              <input id="f19bInput" type="number" step="0.00000001" min="0" max="1" value="0" />
+            </div>
+          </div>
+
+          <div id="factoresFieldsContainer" class="sii-fields-grid"></div>
+
+          <div class="step-actions">
+            <button class="btn btn-outline" type="button" data-close="modalCalificacion">Cancelar</button>
+            <button id="btnGrabarFactores" class="btn btn-primary" type="button">OK / Grabar</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: Carga Masiva de Calificaciones (Mockup Página 13) -->
+  <div id="modalCargaMasiva" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal modal-lg">
+      <div class="modal-header">
+        <h2>Carga masiva de calificaciones</h2>
+        <button class="modal-close" type="button" data-close="modalCargaMasiva">&times;</button>
+      </div>
+
+      <div class="modal-body">
+        <div id="csvAlert" class="alert hidden"></div>
+
+        <!-- Controles superiores fieles al Mockup Pág. 13 -->
+        <div class="csv-top-controls">
+          <div class="csv-mode-group">
+            <label>Tipo de archivo CSV:</label>
+            <label class="radio-pill">
+              <input type="radio" name="csvModo" value="factores" checked />
+              Factores (8 al 37)
+            </label>
+            <label class="radio-pill">
+              <input type="radio" name="csvModo" value="montos" />
+              Montos (DJ 1948)
+            </label>
+          </div>
+          <div class="csv-action-btns">
+            <button id="btnFormatoCsv" class="btn btn-outline" type="button">Formato del archivo</button>
+            <label class="btn btn-primary file-btn">
+              Subir archivo (CSV)
+              <input id="csvFileInput" type="file" accept=".csv,text/csv" hidden />
+            </label>
+          </div>
+        </div>
+
+        <p class="csv-key-info">
+          <strong>Llave de identificación:</strong> Mercado + Instrumento + Secuencia de evento + Ejercicio + Corredor.
+          Si existe: <em>actualizar</em> · Si no existe: <em>agregar</em>.
+        </p>
+
+        <!-- Tabla de Previsualización (vacía hasta cargar un archivo, Mockup Pág. 13) -->
+        <div class="table-wrapper csv-preview-wrap">
+          <table class="data-grid" id="csvPreviewTable">
+            <thead>
+              <tr>
+                <th>Línea</th>
+                <th>Estado</th>
+                <th>Ejercicio</th>
+                <th>Mercado</th>
+                <th>Instrumento</th>
+                <th>Fecha pago</th>
+                <th>Descripción</th>
+                <th>Secuencia</th>
+                <th>Factores 8 al 37 (Suma 8–16)</th>
+                <th>Detalle / Validación</th>
+              </tr>
+            </thead>
+            <tbody id="csvPreviewBody">
+              <tr>
+                <td colspan="10" class="empty-cell">Previsualización (vacía hasta cargar un archivo CSV)</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <!-- Barra de resumen exacta del Mockup Pág. 13 -->
+        <div class="csv-bottom-bar">
+          <div id="csvSummaryBadge" class="csv-summary-pill">
+            Nuevos: <span id="csvCountNuevos">-</span> &nbsp;|&nbsp;
+            Actualizados: <span id="csvCountAct">-</span> &nbsp;|&nbsp;
+            Errores: <span id="csvCountErr">-</span>
+          </div>
+          <div class="csv-confirm-btns">
+            <button id="btnConfirmarCsv" class="btn btn-primary" type="button" disabled>Confirmar carga</button>
+            <button class="btn btn-outline" type="button" data-close="modalCargaMasiva">Cancelar</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: Detalle de Factores 8–37 de una fila -->
+  <div id="modalDetalleFactores" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal modal-md">
+      <div class="modal-header">
+        <h2 id="modalDetTitle">Detalle de Factores SII (8–37)</h2>
+        <button class="modal-close" type="button" data-close="modalDetalleFactores">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div id="detalleFactoresContent" class="detail-table-wrap"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: Bitácora de Auditoría (MongoDB-style Log) -->
+  <div id="modalAuditoria" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal modal-lg">
+      <div class="modal-header">
+        <h2>Bitácora de Auditoría y Cargas Masivas</h2>
+        <button class="modal-close" type="button" data-close="modalAuditoria">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div class="table-wrapper">
+          <table class="data-grid">
+            <thead>
+              <tr>
+                <th>Fecha / Hora</th>
+                <th>Usuario</th>
+                <th>Rol / Corredor</th>
+                <th>Acción</th>
+                <th>Fuente</th>
+                <th>Llave única</th>
+              </tr>
+            </thead>
+            <tbody id="auditBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="/static/js/app.js"></script>
+</body>
+</html>
